@@ -6,7 +6,7 @@
 #
 # What it does:
 #   1. Verify connectivity to ansible_bastion hosts (abort on any failure)
-#   2. Update & upgrade Ubuntu 24.04
+#   2. Update & upgrade Ubuntu 22.04
 
 # =============================================================================
 
@@ -44,10 +44,7 @@
       - ca-certificates
       - gnupg
       - lsb-release
-    environments:
-      - dev
-      - staging
-      - production
+      - rsync
 
   handlers:
   - name: restart nginx
@@ -98,22 +95,31 @@
       become: yes
 
     # -- web directories---------------------------------------------------------------------
-    - name: Create and configure web environment directories
+    - name: Create site folder
       file:
-        path: "/var/www/{{ item }}"
+        path: "/usr/site"
         state: directory
-        owner: ubuntu
-        group: ubuntu
-        mode: '0755'
+        owner: www-data
+        group: www-data
+        mode: '2755'
         recurse: yes
-      loop: "{{ environments }}"
       become: yes
+
+    # -- create index html ---------------------------------------------------------------------
+    - name: Deploy index.html to each environment
+      copy:
+        content: "<h1>It works</h1>"
+        dest: "/usr/site/index.html"
+        owner: www-data
+        group: www-data
+        mode: '0644'
+      become: yes
+
     # -----------------------------------------------------------------------------
     - name: Create nginx vhost configs
       template:
-        src: nginx_vhost.j2
-        dest: "/etc/nginx/sites-available/{{ item }}"
-      loop: "{{ environments }}"
+        src: nginx.j2
+        dest: "/etc/nginx/sites-available/ec2-static"
       become: yes
       notify: reload nginx
 
@@ -121,10 +127,9 @@
 
     - name: Enable nginx vhosts
       file:
-        src: "/etc/nginx/sites-available/{{ item }}"
-        dest: "/etc/nginx/sites-enabled/{{ item }}"
+        src: "/etc/nginx/sites-available/ec2-static"
+        dest: "/etc/nginx/sites-enabled/ec2-static"
         state: link
-      loop: "{{ environments }}"
       become: yes
     # -----------------------------------------------------------------------------
 
